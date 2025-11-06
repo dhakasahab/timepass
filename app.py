@@ -174,25 +174,39 @@ def model_agnostic_anomaly_score(X_raw: np.ndarray, scaler: Any, feature_names: 
 
 def main() -> None:
 	st.set_page_config(page_title="ML Models Inference", page_icon="🤖", layout="wide")
-	# Pitch-black theme overrides
+	# Animated, modern theme
 	st.markdown(
 		"""
 		<style>
-			/* Background and text */
-			.stApp, .stApp header, .stApp footer { background-color: #000000 !important; }
-			.stApp, .stMarkdown, .stText, .stCaption, .stDataFrame, .css-zt5igj, .css-1kyxreq { color: #FFFFFF !important; }
-			/* Widgets */
-			.stButton>button, .stDownloadButton>button { background-color: #111111 !important; color: #FFFFFF !important; border: 1px solid #FFFFFF22; }
-			.stButton>button:hover, .stDownloadButton>button:hover { border-color: #FFFFFF88; }
-			.stSelectbox, .stTextInput, .stFileUploader { filter: invert(1) hue-rotate(180deg); }
-			/* Tables */
-			[data-testid="stTable"] td, [data-testid="stTable"] th { color: #FFFFFF !important; background-color: #000000 !important; }
+			#MainMenu {visibility: hidden;} footer {visibility: hidden;} header {background: transparent;}
+			.stApp { background: linear-gradient(120deg, #0a0a0a, #111827 30%, #0b1020 60%, #0a0a0a); background-size: 200% 200%; animation: bg-pan 18s ease-in-out infinite; color: #e5e7eb; }
+			@keyframes bg-pan { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+			.stButton>button, .stDownloadButton>button { background: radial-gradient(100% 100% at 100% 0, #1f2937 0, #0f172a 100%); color:#e5e7eb; border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:10px 16px; transition: box-shadow .2s, transform .06s; }
+			.stButton>button:hover, .stDownloadButton>button:hover { box-shadow: 0 0 0 3px rgba(147,197,253,.15), 0 10px 30px rgba(0,0,0,.35); transform: translateY(-1px); }
+			[data-testid="stDataFrame"] { border-radius: 12px; overflow: hidden; }
+			.card { background: rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); box-shadow: 0 10px 30px rgba(0,0,0,0.35); backdrop-filter: blur(10px); border-radius:16px; padding:20px 22px; max-width: 1100px; margin: 0 auto; }
+			/* Center top hero */
+			.hero { display:flex; align-items:center; justify-content:center; gap:12px; margin: 0 0 14px 0; }
+			/* Floating particles */
+			.particles::before, .particles::after { content:""; position: fixed; inset:0; pointer-events:none; background: radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,.15), transparent 60%), radial-gradient(2px 2px at 80% 70%, rgba(255,255,255,.12), transparent 60%), radial-gradient(2px 2px at 40% 80%, rgba(255,255,255,.10), transparent 60%); opacity:.4; animation: float 35s linear infinite; }
+			.particles::after { animation-duration: 55s; filter: blur(1px); opacity:.25; }
+			@keyframes float { to { transform: translateY(-12vh) translateX(6vw); } }
 		</style>
 		""",
 		unsafe_allow_html=True,
 	)
-	st.markdown("<h2 style='color:#FFFFFF;margin:0 0 0.5rem 0;'>Smart Grid Anomaly Detector</h2>", unsafe_allow_html=True)
-	st.caption("Upload CSV → get anomalies only. Uses Random Forest when available.")
+	st.markdown(
+		"""
+		<div class="particles"></div>
+		<div class="hero">
+			<div style="width:36px;height:36px;border-radius:12px;background:conic-gradient(from 0deg,#ef4444,#8b5cf6,#22d3ee,#ef4444);filter:saturate(120%);animation:spin 9s linear infinite;"></div>
+			<h2 style="margin:0;color:#ffffff;font-weight:700;letter-spacing:.3px;">Smart Grid Fault Detector</h2>
+		</div>
+		<style>@keyframes spin{to{transform:rotate(1turn);}}</style>
+		""",
+		unsafe_allow_html=True,
+	)
+	st.caption("Upload CSV → see faults. Random Forest + statistical outlier scoring.")
 
 	with st.spinner("Loading models and scaler..."):
 		scaler, models = load_artifacts(MODELS_DIR)
@@ -218,9 +232,10 @@ def main() -> None:
 			st.error(f"Failed to read CSV: {e}")
 			return
 
+		st.markdown('<div class="card">', unsafe_allow_html=True)
 		st.write("Detected columns:", list(df.columns))
 		# Threshold chooser (main UI)
-		threshold = st.slider("Probability threshold", min_value=0.05, max_value=0.99, value=0.50, step=0.01)
+		threshold = st.slider("Fault probability threshold", min_value=0.05, max_value=0.99, value=0.50, step=0.01)
 		try:
 			df_ordered = coerce_dataframe_to_schema(df, feature_names)
 		except ValueError as e:
@@ -266,13 +281,14 @@ def main() -> None:
 				st.markdown(
 					"""
 					<style>
-						.stApp, .stApp header, .stApp footer { background-color: #200000 !important; }
+						@keyframes alertPulse { 0%{filter:hue-rotate(0deg)} 50%{filter:hue-rotate(15deg) brightness(1.05)} 100%{filter:hue-rotate(0deg)} }
+						.stApp{ background: radial-gradient(100% 100% at 50% 0%, #2b0000 0%, #0f0303 40%, #0a0a0a 80%); animation: alertPulse 6s ease-in-out infinite; }
 					</style>
 					""",
 					unsafe_allow_html=True,
 				)
-			st.success(f"Analyzed {len(out)} rows. Showing anomalies only.")
-			st.metric("Anomalies detected", anomalies_count)
+			st.success(f"Analyzed {len(out)} rows. Showing faults only.")
+			st.metric("Faults detected", anomalies_count)
 
 			# Suggested thresholds based on current batch distribution
 			# No suggestions displayed; minimal UI
@@ -280,14 +296,15 @@ def main() -> None:
 			# Show anomalies only
 			anom_df = out[out["is_anomaly"] == True]
 			if len(anom_df) == 0:
-				st.write("No anomalies detected in this batch.")
+				st.write("No faults detected in this batch.")
 			else:
 				cols_primary = [c for c in ["prob_positive", "anomaly_score", "prediction", "top_contributing_features"] if c in anom_df.columns]
 				st.dataframe(anom_df[cols_primary].join(anom_df.drop(columns=cols_primary)).head(50), use_container_width=True)
 				anom_csv = anom_df.to_csv(index=False).encode("utf-8")
-				st.download_button("Download anomalies only", data=anom_csv, file_name="anomalies.csv", mime="text/csv")
+				st.download_button("Download faults only", data=anom_csv, file_name="faults.csv", mime="text/csv")
 			csv = out.to_csv(index=False).encode("utf-8")
 			st.download_button("Download predictions", data=csv, file_name="predictions.csv", mime="text/csv")
+			st.markdown('</div>', unsafe_allow_html=True)
 
 	with st.expander("Feature schema"):
 		st.write(f"Number of features: {n_features}")
